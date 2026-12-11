@@ -1,4 +1,4 @@
-package io.tessera.normalizer;
+package io.tessera.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
