@@ -3,47 +3,69 @@ package io.tessera.normalizer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.Collections;
+import java.util.Iterator;
 import java.util.List;
-import java.util.Set;
 
 public class JsonNormalizer {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    private static final Set<String> VOLATILE =
-            Set.of("timestamp", "requestid", "traceid", "csrf", "nonce", "servertime");
+
+    private static final List<String> CAMPOS_VOLATEIS =
+            List.of("timestamp", "requestid", "traceid", "csrf", "nonce", "servertime");
 
     public static JsonNode normalize(String json) throws Exception {
-        return normalize(MAPPER.readTree(json));
+        JsonNode arvore = MAPPER.readTree(json);
+        return normalizarNo(arvore);
     }
 
-    private static JsonNode normalize(JsonNode node) {
-        if (node.isObject()) {
-            ObjectNode out = JsonNodeFactory.instance.objectNode();
-            List<String> names = new ArrayList<>();
-            node.fieldNames().forEachRemaining(names::add);
-            names.sort(String::compareTo);
-            for (String name : names) {
-                if (VOLATILE.contains(name.toLowerCase())) {
-                    out.put(name, "__VOLATILE__");
-                } else {
-                    out.set(name, normalize(node.get(name)));
-                }
+    private static JsonNode normalizarNo(JsonNode no) {
+        if (no.isObject()) {
+            return normalizarObjeto(no);
+        }
+        if (no.isArray()) {
+            return normalizarArray(no);
+        }
+        return no;
+    }
+
+    private static JsonNode normalizarObjeto(JsonNode objeto) {
+        List<String> nomes = new ArrayList<>();
+        Iterator<String> iterador = objeto.fieldNames();
+        while (iterador.hasNext()) {
+            nomes.add(iterador.next());
+        }
+        Collections.sort(nomes);
+
+        ObjectNode resultado = MAPPER.createObjectNode();
+        for (String nome : nomes) {
+            JsonNode valor = objeto.get(nome);
+
+            if (CAMPOS_VOLATEIS.contains(nome.toLowerCase())) {
+                resultado.put(nome, "__VOLATILE__");
+            } else {
+                resultado.set(nome, normalizarNo(valor));
             }
-            return out;
         }
-        if (node.isArray()) {
-            List<JsonNode> items = new ArrayList<>();
-            node.forEach(n -> items.add(normalize(n)));
-            items.sort(Comparator.comparing(JsonNode::toString));
-            ArrayNode out = JsonNodeFactory.instance.arrayNode();
-            items.forEach(out::add);
-            return out;
+        return resultado;
+    }
+
+    private static JsonNode normalizarArray(JsonNode array) {
+        List<JsonNode> itens = new ArrayList<>();
+        for (JsonNode item : array) {
+            itens.add(normalizarNo(item));
         }
-        return node;
+
+        // limpa primeiro e ordena depois, se não campos voláteis atrapalham a ordem
+        itens.sort((a, b) -> a.toString().compareTo(b.toString()));
+
+        ArrayNode resultado = MAPPER.createArrayNode();
+        for (JsonNode item : itens) {
+            resultado.add(item);
+        }
+        return resultado;
     }
 }
